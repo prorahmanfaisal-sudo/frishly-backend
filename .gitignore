@@ -1,0 +1,40 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Cache
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# IDE
+.vscode/
+.idea/
+
+# Database backup
+*.sql
+*.dump
+*.backup
+
+# Logs
+*.log
+
+# Security
+*.pem
+*.key
+
+# Uploads
+uploads/
+
+# OS
+.DS_Store
+Thumbs.db
