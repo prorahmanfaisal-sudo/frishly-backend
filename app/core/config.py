@@ -35,9 +35,8 @@ class Settings(BaseSettings):
     )
     
     
-    # Password reset
     RESET_TOKEN_EXPIRE_MINUTES: int = Field(
-        default=15,
+        default=5,
         gt=0,
     )
 
@@ -55,6 +54,26 @@ class Settings(BaseSettings):
     SMTP_USERNAME: str | None = None
     SMTP_PASSWORD: str | None = None
     SMTP_FROM: str | None = None
+    
+    # OTP configuration
+    OTP_EXPIRE_MINUTES: int = Field(default=5, gt=0)
+
+    OTP_RESEND_SECONDS: int = Field(default=60, gt=0)
+
+    OTP_MAX_ATTEMPTS: int = Field(default=5, gt=0)
+
+    OTP_MAX_REQUESTS_PER_HOUR: int = Field(default=5, gt=0)
+
+    OTP_HMAC_SECRET: str = Field(min_length=32)
+
+    OTP_EMAIL_MODE: Literal["console", "brevo"] = "console"
+
+    # Brevo configuration
+    BREVO_API_KEY: str | None = None
+
+    BREVO_SENDER_EMAIL: str | None = None
+
+    BREVO_SENDER_NAME: str = "Frishly Support"
 
     @property
     def database_url(self) -> URL:

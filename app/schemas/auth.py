@@ -79,4 +79,17 @@ class ResetPasswordRequest(BaseModel):
         max_length=128,
     )
 
+class VerifyOTPRequest(BaseModel):
+    email: EmailStr
 
+    otp: str = Field(
+        min_length=6,
+        max_length=6,
+        pattern=r"^[0-9]{6}$",
+    )
+
+
+class VerifyOTPResponse(BaseModel):
+    message: str
+    reset_token: str
+    expires_in: int

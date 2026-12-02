@@ -1,8 +1,13 @@
-
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -29,6 +34,20 @@ class PasswordResetToken(Base):
         String(64),
         unique=True,
         index=True,
+        nullable=False,
+    )
+
+    purpose: Mapped[str] = mapped_column(
+        String(20),
+        default="reset",
+        server_default="reset",
+        nullable=False,
+    )
+
+    attempt_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
         nullable=False,
     )
 

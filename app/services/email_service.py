@@ -1,96 +1,59 @@
 
-import smtplib
-import ssl
+import json
+import logging
 
 from datetime import datetime, timezone
-from email.message import EmailMessage
-from email.utils import formataddr
-from html import escape
-from urllib.parse import quote
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 from app.core.config import settings
 
 
-def send_password_reset_link(
+logger = logging.getLogger(__name__)
+
+
+def send_password_reset_otp(
     recipient: str,
-    token: str,
+    otp: str,
 ) -> None:
 
-    # Generate reset password URL
-    reset_url = (
-        f"{settings.RESET_LINK_BASE_URL}"
-        f"?token={quote(token, safe='')}"
-    )
-
-    expiry_minutes = settings.RESET_TOKEN_EXPIRE_MINUTES
+    expiry_minutes = settings.OTP_EXPIRE_MINUTES
     current_year = datetime.now(timezone.utc).year
 
-    # Escape URL for safe use in HTML
-    safe_url = escape(reset_url, quote=True)
-
-    # -------------------------------------
-    # DEVELOPMENT MODE
-    # -------------------------------------
-
-    if settings.RESET_EMAIL_MODE == "console":
+    # Local development only
+    if settings.OTP_EMAIL_MODE == "console":
         if settings.APP_ENV != "development":
             raise RuntimeError(
-                "Console email mode is not allowed in production"
+                "Console OTP mode is not allowed in production"
             )
 
-        print("\n========== FRISHLY RESET EMAIL ==========")
+        print("\n========== FRISHLY OTP ==========")
         print("Recipient:", recipient)
-        print("Reset URL:", reset_url)
-        print("=========================================\n")
+        print("OTP:", otp)
+        print("=================================\n")
         return
 
-    # -------------------------------------
-    # SMTP CONFIG VALIDATION
-    # -------------------------------------
-
     if not all([
-        settings.SMTP_HOST,
-        settings.SMTP_USERNAME,
-        settings.SMTP_PASSWORD,
-        settings.SMTP_FROM,
+        settings.BREVO_API_KEY,
+        settings.BREVO_SENDER_EMAIL,
+        settings.BREVO_SENDER_NAME,
     ]):
         raise RuntimeError(
-            "SMTP configuration is incomplete"
+            "Brevo configuration is incomplete"
         )
 
-    # -------------------------------------
-    # CREATE EMAIL
-    # -------------------------------------
-
-    message = EmailMessage()
-
-    message["Subject"] = "Frishly | Reset Your Password"
-
-    message["From"] = formataddr(
-        ("Frishly Support", settings.SMTP_FROM)
-    )
-
-    message["To"] = recipient
-
-    # Plain text fallback
-    message.set_content(
+    text_content = (
         "Hello,\n\n"
         "We received a request to reset your "
-        "Frishly account password.\n\n"
-        "Click the link below:\n"
-        f"{reset_url}\n\n"
-        f"This link expires in {expiry_minutes} minutes "
-        "and can only be used once.\n\n"
-        "If you did not request this password reset, "
-        "you can safely ignore this email.\n\n"
-        "Best regards,\n"
+        "Frishly password.\n\n"
+        f"Your verification code is: {otp}\n\n"
+        f"This code expires in {expiry_minutes} minutes.\n"
+        "Do not share this code with anyone.\n\n"
+        "If you did not request a password reset, "
+        "please ignore this email.\n\n"
         "Frishly Support\n"
         "Fresh food, less waste."
     )
-
-    # -------------------------------------
-    # RESPONSIVE HTML EMAIL TEMPLATE
-    # -------------------------------------
 
     html_content = f"""
 <!DOCTYPE html>
@@ -99,379 +62,246 @@ def send_password_reset_link(
     <meta charset="UTF-8">
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
-    <title>Reset Your Frishly Password</title>
+    <title>Frishly Verification Code</title>
 </head>
 
 <body style="
     margin:0;
     padding:0;
-    background-color:#F2F5F0;
+    background:#F2F5F0;
     font-family:Arial,Helvetica,sans-serif;
 ">
 
+<table role="presentation" width="100%"
+       cellspacing="0" cellpadding="0">
+<tr>
+<td align="center" style="padding:32px 16px;">
+
+<table role="presentation" width="100%"
+       cellspacing="0" cellpadding="0"
+       style="
+           max-width:540px;
+           background:#FFFFFF;
+           border:1px solid #E4EBE5;
+           border-radius:16px;
+           overflow:hidden;
+       ">
+
+<tr>
+<td align="center" style="
+    padding:35px 24px;
+    background:#176B46;
+    color:#FFFFFF;
+">
     <div style="
-        display:none;
-        font-size:1px;
-        color:#F2F5F0;
-        line-height:1px;
-        max-height:0;
-        max-width:0;
-        opacity:0;
-        overflow:hidden;
+        font-size:36px;
+        font-weight:800;
+        letter-spacing:-1.5px;
     ">
-        Securely reset your Frishly password.
-        Your link expires in {expiry_minutes} minutes.
+        frishly.
     </div>
 
-    <table role="presentation"
-           cellpadding="0"
-           cellspacing="0"
-           border="0"
-           width="100%"
-           style="background-color:#F2F5F0;">
+    <div style="
+        margin-top:8px;
+        color:#D8EEE1;
+        font-size:13px;
+    ">
+        Fresh food, less waste.
+    </div>
+</td>
+</tr>
 
-        <tr>
-            <td align="center"
-                style="padding:40px 16px;">
+<tr>
+<td align="center" style="padding:36px 28px;">
 
-                <!-- MAIN EMAIL CARD -->
+    <div style="
+        font-size:35px;
+        background:#EAF5ED;
+        border-radius:18px;
+        padding:15px;
+        display:inline-block;
+    ">
+        &#128274;
+    </div>
 
-                <table role="presentation"
-                       cellpadding="0"
-                       cellspacing="0"
-                       border="0"
-                       width="100%"
-                       style="
-                           max-width:560px;
-                           background-color:#FFFFFF;
-                           border-radius:16px;
-                           overflow:hidden;
-                           border:1px solid #E4EBE5;
-                       ">
+    <h1 style="
+        font-size:26px;
+        color:#1B3024;
+        margin:25px 0 15px;
+    ">
+        Your verification code
+    </h1>
 
-                    <!-- HEADER -->
+    <p style="
+        color:#58675E;
+        font-size:15px;
+        line-height:1.8;
+    ">
+        We received a request to reset your
+        Frishly account password. Enter the
+        verification code below in your app.
+    </p>
 
-                    <tr>
-                        <td align="center"
-                            style="
-                                background-color:#176B46;
-                                padding:36px 24px 32px;
-                            ">
+    <div style="
+        background:#F0F5EC;
+        border:1px solid #DCE9D9;
+        border-radius:12px;
+        padding:25px 10px;
+        margin:28px 0;
+    ">
 
-                            <div style="
-                                color:#FFFFFF;
-                                font-size:36px;
-                                font-weight:800;
-                                letter-spacing:-1.5px;
-                                line-height:1.2;
-                            ">
-                                frishly.
-                            </div>
+        <div style="
+            color:#66766A;
+            font-size:11px;
+            font-weight:bold;
+            letter-spacing:2px;
+        ">
+            ONE-TIME PASSWORD
+        </div>
 
-                            <div style="
-                                color:#D8EEE1;
-                                font-size:13px;
-                                margin-top:8px;
-                                letter-spacing:0.5px;
-                            ">
-                                Fresh food, less waste.
-                            </div>
+        <div style="
+            color:#176B46;
+            font-size:36px;
+            font-weight:800;
+            letter-spacing:8px;
+            margin-top:12px;
+        ">
+            {otp}
+        </div>
 
-                        </td>
-                    </tr>
+    </div>
 
-                    <!-- MAIN CONTENT -->
+    <p style="
+        color:#176B46;
+        font-size:14px;
+        font-weight:bold;
+    ">
+        Expires in {expiry_minutes} minutes
+    </p>
 
-                    <tr>
-                        <td style="
-                            padding:40px 32px 30px;
-                        ">
+    <div style="
+        background:#F7F9F3;
+        border-radius:10px;
+        padding:18px;
+        text-align:left;
+        margin-top:25px;
+    ">
 
-                            <!-- ICON -->
+        <strong style="color:#176B46;">
+            Security Notice
+        </strong>
 
-                            <table role="presentation"
-                                   align="center"
-                                   cellpadding="0"
-                                   cellspacing="0"
-                                   border="0">
-                                <tr>
-                                    <td align="center"
-                                        style="
-                                            width:68px;
-                                            height:68px;
-                                            background-color:#EAF5ED;
-                                            border-radius:20px;
-                                            font-size:32px;
-                                            color:#176B46;
-                                        ">
-                                        &#128274;
-                                    </td>
-                                </tr>
-                            </table>
+        <p style="
+            color:#66766A;
+            font-size:13px;
+            line-height:1.7;
+            margin-bottom:0;
+        ">
+            Never share this verification code
+            with anyone. Frishly will never ask
+            you for your code.
+        </p>
 
-                            <!-- HEADING -->
+    </div>
 
-                            <h1 style="
-                                color:#1B3024;
-                                font-size:27px;
-                                line-height:1.3;
-                                font-weight:700;
-                                text-align:center;
-                                margin:26px 0 16px;
-                            ">
-                                Reset your password
-                            </h1>
+    <p style="
+        color:#78847B;
+        font-size:12px;
+        line-height:1.7;
+        margin-top:25px;
+    ">
+        If you did not request a password reset,
+        you can safely ignore this email.
+    </p>
 
-                            <!-- DESCRIPTION -->
+</td>
+</tr>
 
-                            <p style="
-                                color:#58675E;
-                                font-size:15px;
-                                line-height:1.8;
-                                text-align:center;
-                                margin:0 0 30px;
-                            ">
-                                We received a request to reset
-                                your Frishly account password.
-                                Click the button below to
-                                create a new password and
-                                get back to managing your food.
-                            </p>
+<tr>
+<td align="center" style="
+    padding:25px;
+    background:#F7F9F3;
+    border-top:1px solid #E9EFE9;
+">
 
-                            <!-- RESET BUTTON -->
+    <strong style="
+        color:#176B46;
+        font-size:18px;
+    ">
+        frishly.
+    </strong>
 
-                            <table role="presentation"
-                                   cellpadding="0"
-                                   cellspacing="0"
-                                   border="0"
-                                   align="center">
-                                <tr>
-                                    <td align="center"
-                                        bgcolor="#176B46"
-                                        style="
-                                            border-radius:9px;
-                                            background-color:#176B46;
-                                        ">
+    <p style="
+        color:#7B897F;
+        font-size:12px;
+        line-height:1.7;
+    ">
+        Helping students reduce food waste,
+        one meal at a time.
+    </p>
 
-                                        <a href="{safe_url}"
-                                           target="_blank"
-                                           style="
-                                               display:inline-block;
-                                               background-color:#176B46;
-                                               color:#FFFFFF;
-                                               text-decoration:none;
-                                               font-size:15px;
-                                               font-weight:700;
-                                               padding:17px 38px;
-                                               border-radius:9px;
-                                           ">
-                                            Reset My Password
-                                        </a>
+    <p style="color:#9BA99E;font-size:11px;">
+        &copy; {current_year} Frishly.
+        All rights reserved.
+    </p>
 
-                                    </td>
-                                </tr>
-                            </table>
+</td>
+</tr>
 
-                            <!-- EXPIRY NOTICE -->
+</table>
 
-                            <table role="presentation"
-                                   cellpadding="0"
-                                   cellspacing="0"
-                                   border="0"
-                                   width="100%"
-                                   style="
-                                       margin-top:32px;
-                                       background-color:#F7F9F3;
-                                       border-radius:10px;
-                                   ">
+<p style="
+    color:#99A69E;
+    font-size:11px;
+    margin-top:22px;
+">
+    This is an automated security email.
+    Please do not reply.
+</p>
 
-                                <tr>
-                                    <td style="padding:18px 20px;">
-
-                                        <p style="
-                                            color:#176B46;
-                                            font-size:14px;
-                                            font-weight:700;
-                                            margin:0 0 7px;
-                                        ">
-                                            &#9201; Security Notice
-                                        </p>
-
-                                        <p style="
-                                            color:#66766A;
-                                            font-size:13px;
-                                            line-height:1.7;
-                                            margin:0;
-                                        ">
-                                            This reset link expires in
-                                            <strong>{expiry_minutes} minutes</strong>
-                                            and can only be used once.
-                                        </p>
-
-                                    </td>
-                                </tr>
-
-                            </table>
-
-                            <!-- FALLBACK LINK -->
-
-                            <p style="
-                                color:#66766A;
-                                font-size:12px;
-                                line-height:1.7;
-                                margin:28px 0 8px;
-                            ">
-                                Having trouble with the button?
-                                Copy and paste this link
-                                into your browser:
-                            </p>
-
-                            <p style="
-                                margin:0;
-                                font-size:12px;
-                                line-height:1.8;
-                                word-break:break-all;
-                                overflow-wrap:anywhere;
-                            ">
-                                <a href="{safe_url}"
-                                   style="
-                                       color:#176B46;
-                                       text-decoration:underline;
-                                   ">
-                                    {safe_url}
-                                </a>
-                            </p>
-
-                            <!-- SEPARATOR -->
-
-                            <div style="
-                                border-top:1px solid #E4EBE5;
-                                margin:30px 0 22px;
-                            "></div>
-
-                            <!-- SECURITY FOOTER -->
-
-                            <p style="
-                                color:#66766A;
-                                font-size:13px;
-                                line-height:1.8;
-                                margin:0;
-                            ">
-                                <strong>
-                                    Didn't request this?
-                                </strong>
-                                <br>
-                                You can safely ignore this email.
-                                Your password will remain unchanged
-                                unless the reset link is used.
-                            </p>
-
-                        </td>
-                    </tr>
-
-                    <!-- FOOTER -->
-
-                    <tr>
-                        <td align="center"
-                            style="
-                                background-color:#F7F9F3;
-                                padding:26px 24px;
-                                border-top:1px solid #E9EFE9;
-                            ">
-
-                            <p style="
-                                color:#176B46;
-                                font-size:16px;
-                                font-weight:800;
-                                margin:0 0 8px;
-                            ">
-                                frishly.
-                            </p>
-
-                            <p style="
-                                color:#7B897F;
-                                font-size:12px;
-                                line-height:1.7;
-                                margin:0 0 7px;
-                            ">
-                                Helping students reduce food waste,
-                                one meal at a time.
-                            </p>
-
-                            <p style="
-                                color:#9BA99E;
-                                font-size:11px;
-                                margin:0;
-                            ">
-                                &copy; {current_year} Frishly.
-                                All rights reserved.
-                            </p>
-
-                        </td>
-                    </tr>
-
-                </table>
-
-                <!-- OUTSIDE FOOTER -->
-
-                <p style="
-                    color:#99A69D;
-                    font-size:11px;
-                    line-height:1.6;
-                    text-align:center;
-                    margin:22px 0 0;
-                ">
-                    This is an automated security email
-                    from Frishly. Please do not reply.
-                </p>
-
-            </td>
-        </tr>
-
-    </table>
+</td>
+</tr>
+</table>
 
 </body>
 </html>
 """
 
-    message.add_alternative(
-        html_content,
-        subtype="html",
+    payload = {
+        "sender": {
+            "name": settings.BREVO_SENDER_NAME,
+            "email": settings.BREVO_SENDER_EMAIL,
+        },
+        "to": [
+            {
+                "email": recipient,
+            }
+        ],
+        "subject": "Frishly | Your Verification Code",
+        "htmlContent": html_content,
+        "textContent": text_content,
+    }
+
+    request = Request(
+        url="https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "api-key": settings.BREVO_API_KEY,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
     )
 
-    # -------------------------------------
-    # SEND EMAIL THROUGH GMAIL SMTP
-    # -------------------------------------
-
-    ssl_context = ssl.create_default_context()
-
-    if settings.SMTP_PORT == 465:
-        with smtplib.SMTP_SSL(
-            settings.SMTP_HOST,
-            settings.SMTP_PORT,
-            context=ssl_context,
-            timeout=15,
-        ) as server:
-
-            server.login(
-                settings.SMTP_USERNAME,
-                settings.SMTP_PASSWORD,
+    try:
+        with urlopen(request, timeout=15) as response:
+            logger.info(
+                "Brevo OTP request accepted: HTTP %s",
+                response.status,
             )
 
-            server.send_message(message)
+    except HTTPError as exc:
+        raise RuntimeError(
+            f"Brevo email delivery failed: HTTP {exc.code}"
+        ) from None
 
-    else:
-        with smtplib.SMTP(
-            settings.SMTP_HOST,
-            settings.SMTP_PORT,
-            timeout=15,
-        ) as server:
-
-            server.starttls(context=ssl_context)
-
-            server.login(
-                settings.SMTP_USERNAME,
-                settings.SMTP_PASSWORD,
-            )
-
-            server.send_message(message)
