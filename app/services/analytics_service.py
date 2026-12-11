@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.models.food_usage_record import FoodUsageRecord as R
 from app.schemas.analytics import AnalyticsResponse, Period
 from app.services.food_service import APP_TIMEZONE
+from app.services.recommendation_service import WastePatterns
 
 ZERO = Decimal('0.00')
 
@@ -35,10 +36,10 @@ def analytics_summary(db: Session, user_id: UUID, period: Period,
     day_expr = (func.date(R.created_at, '+8 hours') if dialect == 'sqlite'
                 else cast(func.timezone('Asia/Kuala_Lumpur', R.created_at), Date))
     # One grouped query provides consistent totals and charts in a single snapshot.
-    rows = db.execute(select(day_expr.label('day'), R.action, R.category, R.reason,
+    rows = db.execute(select(day_expr.label('day'), R.action, R.category, R.reason, R.food_name,
         func.count().label('records'), func.sum(R.used_value).label('value'),
         func.sum(R.estimated_loss).label('loss')).where(*filters)
-        .group_by(day_expr, R.action, R.category, R.reason)).all()
+        .group_by(day_expr, R.action, R.category, R.reason, R.food_name)).all()
 
     if period == 'all':
         keys = [month_offset(today, i).strftime('%Y-%m') for i in range(-11, 1)]
@@ -49,6 +50,7 @@ def analytics_summary(db: Session, user_id: UUID, period: Period,
     activity = {k: {'consumed_records': 0, 'waste_records': 0} for k in keys}
     categories = defaultdict(lambda: [0, ZERO])
     reasons = defaultdict(lambda: [0, ZERO])
+    patterns = WastePatterns()
     consumed_count = waste_count = 0
     consumed_value = loss = ZERO
     for row in rows:
@@ -64,6 +66,7 @@ def analytics_summary(db: Session, user_id: UUID, period: Period,
             waste_count += n
             amount = row.loss or ZERO
             loss += amount
+            patterns.add(food=row.food_name, category=row.category, reason=row.reason, records=n, loss=amount)
             if key in activity:
                 activity[key]['waste_records'] += n
             for groups, label in ((categories, row.category), (reasons, row.reason or 'other')):
@@ -78,4 +81,5 @@ def analytics_summary(db: Session, user_id: UUID, period: Period,
         consumed_records=consumed_count, waste_records=waste_count, consumed_value=consumed_value,
         financial_loss=loss, value_waste_rate=rate, trend_granularity=granularity,
         trend=[dict(label=k, **v) for k,v in activity.items()],
-        waste_by_category=breakdown(categories, True), waste_by_reason=breakdown(reasons, False))
+        waste_by_category=breakdown(categories, True), waste_by_reason=breakdown(reasons, False),
+        recommendations=patterns.recommendations())

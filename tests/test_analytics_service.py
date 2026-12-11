@@ -19,9 +19,9 @@ class AnalyticsTests(unittest.TestCase):
         self.db.commit()
     def tearDown(self):
         self.db.close(); self.engine.dispose()
-    def add(self, action='wasted', value='20', when='2026-12-08T12:00:00', category='Dairy', reason='spoiled', uid=None):
+    def add(self, action='wasted', value='20', when='2026-12-08T12:00:00', category='Dairy', reason='spoiled', uid=None, food='Test'):
         v = Decimal(value)
-        self.db.add(FoodUsageRecord(user_id=uid or self.uid, request_id=uuid4(), food_id=uuid4(), food_name='Test', category=category, unit='bottle', action=action, quantity=1, used_value=v, estimated_loss=v if action=='wasted' else 0, remaining_quantity=0, remaining_value=0, status_after=action, reason=reason if action=='wasted' else None, created_at=datetime.fromisoformat(when).replace(tzinfo=timezone.utc)))
+        self.db.add(FoodUsageRecord(user_id=uid or self.uid, request_id=uuid4(), food_id=uuid4(), food_name=food, category=category, unit='bottle', action=action, quantity=1, used_value=v, estimated_loss=v if action=='wasted' else 0, remaining_quantity=0, remaining_value=0, status_after=action, reason=reason if action=='wasted' else None, created_at=datetime.fromisoformat(when).replace(tzinfo=timezone.utc)))
         self.db.commit()
     def get(self, period='week'):
         return analytics_summary(self.db,self.uid,period,today=self.today)
@@ -44,3 +44,29 @@ class AnalyticsTests(unittest.TestCase):
         self.add(when='2025-01-01T10:00:00'); self.add(); r=self.get('all'); self.assertEqual(r.waste_records,2); self.assertEqual(len(r.trend),12); self.assertEqual(sum(x.waste_records for x in r.trend),1)
     def test_zero_value(self):
         self.add(value='0'); r=self.get(); self.assertEqual(r.waste_records,1); self.assertIsNone(r.value_waste_rate)
+    def test_recommendations_empty_or_single(self):
+        self.assertEqual(self.get().recommendations, [])
+        self.add(); self.assertEqual(self.get().recommendations, [])
+    def test_recommendations_repeat_and_normalize(self):
+        self.add(food=' Fresh Milk ', category='Dairy', value='4')
+        self.add(food='fresh milk', category='dairy', value='6')
+        r=self.get(); by_kind={x.kind:x for x in r.recommendations}
+        self.assertEqual(set(by_kind), {'food','category','reason'})
+        self.assertEqual(by_kind['food'].label, 'fresh milk')
+        self.assertEqual(by_kind['food'].records, 2)
+        self.assertEqual(by_kind['food'].estimated_loss, 10)
+        self.assertEqual(by_kind['reason'].label, 'spoiled')
+    def test_recommendations_period_and_consumed(self):
+        self.add(); self.add('consumed','80'); self.add(when='2026-11-01T12:00:00')
+        self.assertEqual(self.get().recommendations, [])
+        self.assertEqual(len(self.get('all').recommendations),3)
+    def test_recommendations_isolation(self):
+        other=uuid4()
+        self.db.add(User(id=other, full_name='Other', email='other@example.com', password_hash='dummy', is_active=True)); self.db.commit()
+        self.add(); self.add(uid=other); self.add(uid=other)
+        self.assertEqual(self.get().recommendations, [])
+    def test_recommendation_cap_and_rank(self):
+        for i in range(5):
+            for _ in range(2): self.add(food=f'food {i}',value=str(i))
+        foods=[x.label for x in self.get().recommendations if x.kind=='food']
+        self.assertEqual(foods,['food 4','food 3','food 2'])

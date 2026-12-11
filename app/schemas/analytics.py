@@ -15,6 +15,14 @@ class WasteBreakdown(BaseModel):
     records: int
     estimated_loss: Decimal
 
+class Recommendation(BaseModel):
+    kind: Literal['food', 'category', 'reason']
+    label: str
+    records: int
+    estimated_loss: Decimal
+    title: str
+    message: str
+
 class AnalyticsResponse(BaseModel):
     period: Period
     start_date: date | None
@@ -30,3 +38,4 @@ class AnalyticsResponse(BaseModel):
     trend: list[ActivityPoint]
     waste_by_category: list[WasteBreakdown]
     waste_by_reason: list[WasteBreakdown]
+    recommendations: list[Recommendation]
