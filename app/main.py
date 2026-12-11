@@ -1,4 +1,3 @@
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes.auth import router as auth_router
@@ -11,6 +10,9 @@ from app.api.routes.food_inventory import (
 from app.api.routes.dashboard import (
     router as dashboard_router,
 )
+
+
+from app.api.routes.food_usage import router as food_usage_router
 
 
 app = FastAPI(
@@ -46,6 +48,7 @@ app.include_router(auth_router)
 app.include_router(auth_password_router)
 app.include_router(food_inventory_router)
 app.include_router(dashboard_router)
+app.include_router(food_usage_router)
 
 
 @app.get("/", tags=["System"])

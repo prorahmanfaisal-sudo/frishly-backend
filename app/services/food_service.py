@@ -106,12 +106,17 @@ def get_food_by_id(
     db: Session,
     user_id: UUID,
     food_id: UUID,
+    *,
+    for_update: bool = False,
 ) -> FoodInventory:
 
     statement = select(FoodInventory).where(
         FoodInventory.id == food_id,
         FoodInventory.user_id == user_id,
     )
+
+    if for_update:
+        statement = statement.with_for_update().execution_options(populate_existing=True)
 
     food = db.scalar(statement)
 
@@ -234,6 +239,7 @@ def update_food(
         db=db,
         user_id=user_id,
         food_id=food_id,
+        for_update=True,
     )
 
     if food.status != "active":
@@ -288,6 +294,7 @@ def delete_food(
         db=db,
         user_id=user_id,
         food_id=food_id,
+        for_update=True,
     )
 
     if food.status != "active":
