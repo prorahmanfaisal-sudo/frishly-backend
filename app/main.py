@@ -13,6 +13,7 @@ from app.api.routes.dashboard import (
 
 
 from app.api.routes.food_usage import router as food_usage_router
+from app.api.routes.analytics import router as analytics_router
 
 
 app = FastAPI(
@@ -49,6 +50,7 @@ app.include_router(auth_password_router)
 app.include_router(food_inventory_router)
 app.include_router(dashboard_router)
 app.include_router(food_usage_router)
+app.include_router(analytics_router)
 
 
 @app.get("/", tags=["System"])
